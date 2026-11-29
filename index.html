@@ -217,4 +217,120 @@
     KEYS.forEach(k => {
       const box = document.querySelector(`.cat[data-key="${k}"]`);
       const tag = box.querySelector('.tag');
-      const on = radio(k, 'on'), off = r
+      const on = radio(k, 'on'), off = radio(k, 'off');
+      if (vals[k]) {
+        on.checked = true;
+        on.disabled = off.disabled = true;
+        box.classList.add('locked');
+        tag.textContent = '🔒 rolled';
+      } else {
+        if (!open) off.checked = true;
+        else if (resetPending) {
+          if (carried(h, k)) on.checked = true; else off.checked = true;
+        }
+        on.disabled = off.disabled = !open;
+        box.classList.toggle('locked', !open);
+        tag.textContent = !open ? '🔒 closed' : (isOn(k) && carried(h, k) ? '↩ carried over' : '');
+        if (open) pendingLeft++;
+      }
+    });
+
+    if (!open) {
+      genBtn.disabled = true;
+      genBtn.textContent = '🔒 Hole closed';
+    } else if (pendingLeft === 0) {
+      genBtn.disabled = true;
+      genBtn.textContent = '🔒 All choices made for this hole';
+    } else {
+      genBtn.disabled = false;
+      genBtn.textContent = hasAny(h) ? '🎲 Generate (new picks only)' : '🎲 Generate';
+    }
+
+    if (hasAny(h)) {
+      result.innerHTML = `<div class="hole">Hole ${h}</div>For this hole, ${sentence(h)}.`;
+    } else if (open) {
+      result.textContent = `Hole ${h}: choose your options, then tap Generate.`;
+    } else {
+      result.textContent = `Hole ${h} is closed. No challenges were generated for it.`;
+    }
+    renderToggles();
+  }
+
+  function view(n) {
+    stopSpeech();
+    state.view = Math.min(Math.max(1, n), state.current);
+    save();
+    render(true);
+  }
+
+  function advance() {
+    stopSpeech();
+    if (state.view < state.current) {
+      state.view += 1;
+    } else {
+      state.current += 1;
+      state.view = state.current;
+    }
+    save();
+    render(true);
+  }
+
+  // Refresh the "carried over" tags when a radio is changed by hand
+  document.querySelectorAll('input[type=radio]').forEach(r => r.addEventListener('change', () => render(false)));
+
+  genBtn.addEventListener('click', () => {
+    if (state.view !== state.current) return;
+    const h = state.current;
+    const vals = state.results[h] || {};
+    let added = 0;
+    KEYS.forEach(k => {
+      if (isOn(k) && !vals[k]) { vals[k] = pick(CHOICES[k]); added++; }
+    });
+    if (!added) {
+      result.textContent = 'Select "Include" on at least one new option first.';
+      return;
+    }
+    state.results[h] = vals;
+    save();
+    render(false);
+    const wait = playSfx();
+    setTimeout(() => speak(`Hole ${h}: ${sentence(h)}.`), wait);
+  });
+
+  replayBtn.addEventListener('click', () => {
+    if (hasAny(state.view)) speak(`Hole ${state.view}: ${sentence(state.view)}.`);
+  });
+
+  voiceBtn.addEventListener('click', () => {
+    voiceOn = !voiceOn;
+    localStorage.setItem('dgdVoice', voiceOn ? 'on' : 'off');
+    if (!voiceOn) stopSpeech();
+    renderToggles();
+  });
+
+  sfxBtn.addEventListener('click', () => {
+    sfxOn = !sfxOn;
+    localStorage.setItem('dgdSfx', sfxOn ? 'on' : 'off');
+    renderToggles();
+  });
+
+  $('next').addEventListener('click', advance);
+  $('holePlus').addEventListener('click', () => {
+    if (state.view < state.current) view(state.view + 1);
+    else advance();
+  });
+  $('holeMinus').addEventListener('click', () => view(state.view - 1));
+
+  $('startover').addEventListener('click', () => {
+    if (!confirm('Start a fresh round back at Hole 1? This erases all saved results.')) return;
+    stopSpeech();
+    state = { current: 1, view: 1, results: {} };
+    save();
+    render(true);
+    result.textContent = 'New round! You are on hole 1. Pick your options, then tap Generate.';
+  });
+
+  render(true);
+</script>
+</body>
+</html>
